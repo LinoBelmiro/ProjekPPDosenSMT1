@@ -221,3 +221,130 @@ void updateBall() {
         }
     }
 }
+
+// Fachri
+void initBricks() {
+    for (int r = 0; r < BRICK_ROWS; r++) {
+        for (int c = 0; c < BRICK_COLS; c++) {
+            bricks[r][c] = 1; // 1 = balok masih utuh
+        }
+    }
+}
+
+void drawBricks() {
+    for (int r = 0; r < BRICK_ROWS; r++) {
+        int colorPair = 4 + (r % 4); // Warna berbeda tiap baris balok
+        attron(COLOR_PAIR(colorPair) | A_BOLD);
+        for (int c = 0; c < BRICK_COLS; c++) {
+            if (bricks[r][c] == 1) {
+                mvprintw(2 + r, 3 + (c * 6), "[===]");
+            }
+        }
+        attroff(COLOR_PAIR(colorPair) | A_BOLD);
+    }
+}
+
+bool checkBrickCollision() {
+    int remainingBricks = 0;
+    bool hit = false; // Hanya satu balok yang boleh kena per langkah
+
+    for (int r = 0; r < BRICK_ROWS; r++) {
+        for (int c = 0; c < BRICK_COLS; c++) {
+            if (bricks[r][c] != 1) continue;
+
+            int brickStartX = 3 + (c * 6);
+            int brickEndX = brickStartX + 4;
+            int brickY = 2 + r;
+
+            if (!hit && ballY == brickY && ballX >= brickStartX && ballX <= brickEndX) {
+                bricks[r][c] = 0;
+                ballDirY = -ballDirY;
+                score += 10 * difficulty; // Skor lebih besar di level sulit
+                hit = true;
+                continue; // Balok ini sudah hancur, jangan dihitung sebagai sisa
+            }
+            remainingBricks++;
+        }
+    }
+
+    return remainingBricks == 0;
+}
+// GAME LOOP UTAMA
+int main() {
+    initNcurses();
+    showDifficultyMenu();
+
+    if (!isRunning) {
+        endwin();
+        return 0;
+    }
+
+    initBricks();
+    resetBall();
+
+    bool isWin = false;
+    int frameCount = 0;
+
+    while (isRunning) {
+        // Baca seluruh antrean tombol agar kontrol responsif
+        int ch;
+        while ((ch = getch()) != ERR) {
+            if (ch == 'q' || ch == 'Q') {
+                isRunning = false;
+                break;
+            } else if (ch == '1' || ch == '2' || ch == '3') {
+                applyDifficulty(ch - '0', false); // Ubah kesulitan saat main
+            } else {
+                updatePaddle(ch);
+            }
+        }
+
+        // Kecepatan bola mengikuti tingkat kesulitan
+        if (frameCount % ballStepInterval == 0) {
+            updateBall();
+            if (checkBrickCollision()) {
+                isWin = true;
+                isRunning = false;
+            }
+        }
+
+        erase();
+        drawArenaAndUI();
+        drawBricks();
+        drawBall();
+        refresh();
+
+        frameCount++;
+        napms(16); // ~60 FPS
+    }
+
+    // Layar akhir (bersihkan sisa antrean tombol)
+    nodelay(stdscr, FALSE);
+    flushinp();
+    napms(400);
+    flushinp();
+
+    erase();
+    drawBoxBorder(6, 5, 16, 45);
+    attron(A_BOLD);
+    if (isWin) {
+        mvprintw(8, 15, "SELAMAT! KAMU MENANG!");
+    } else {
+        mvprintw(8, 20, "GAME OVER!");
+    }
+    attroff(A_BOLD);
+    mvprintw(10, 16, "Skor Akhir : %d", score);
+    mvprintw(11, 16, "Level      : %s", difficultyName.c_str());
+    mvprintw(13, 8, "Tekan [ENTER] atau [Q] untuk keluar");
+    refresh();
+
+    while (true) {
+        int exitCh = getch();
+        if (exitCh == '\n' || exitCh == '\r' || exitCh == KEY_ENTER || exitCh == 'q' || exitCh == 'Q') {
+            break;
+        }
+    }
+
+    endwin();
+    return 0;
+}
