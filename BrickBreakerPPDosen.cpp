@@ -1,167 +1,58 @@
-#include <ncurses.h> // Lino 2617051073
-#include <string>
-
-// Konstanta ukuran arena
-const int WIDTH = 50;      // Lebar arena permainan (50 kolom)
-const int HEIGHT = 22;     // Tinggi arena permainan (22 baris)
-const int BRICK_ROWS = 4;  // Jumlah baris balok ke bawah
-const int BRICK_COLS = 8;  // Jumlah kolom balok ke samping
-
-// Variabel Global Game State
-int score = 0;
-int lives = 3;
-bool isRunning = true;
-
-// Pengaturan Tingkat Kesulitan
-int difficulty = 2;                 // 1 = Mudah, 2 = Sedang, 3 = Sulit
-int ballStepInterval = 4;           // Jeda gerak bola (semakin kecil = semakin cepat)
-std::string difficultyName = "SEDANG";
-
-// Data Paddle
-int paddleX = WIDTH / 2 - 4;
-const int paddleY = HEIGHT - 2;
-int paddleWidth = 8;
-
-// Data Bola
-int ballX = WIDTH / 2;
-int ballY = paddleY - 1;
-int ballDirX = 0;
-int ballDirY = -1;
-
-// Data Brick
-int bricks[BRICK_ROWS][BRICK_COLS];
-
-void initNcurses() {
-    initscr();
-    noecho();
-    curs_set(0);
-    keypad(stdscr, TRUE);
-    nodelay(stdscr, TRUE);
-
-    // Aktifkan pewarnaan terminal jika didukung
-    if (has_colors()) {
-        start_color();
-        use_default_colors();
-        init_pair(1, COLOR_CYAN, -1);    // Bingkai arena
-        init_pair(2, COLOR_GREEN, -1);   // Paddle
-        init_pair(3, COLOR_YELLOW, -1);  // Bola
-        init_pair(4, COLOR_RED, -1);     // Balok baris 1
-        init_pair(5, COLOR_MAGENTA, -1); // Balok baris 2
-        init_pair(6, COLOR_BLUE, -1);    // Balok baris 3
-        init_pair(7, COLOR_WHITE, -1);   // Balok baris 4
-    }
+// Giovanni valerian
+void resetBall() {
+    ballX = paddleX + (paddleWidth / 2);
+    ballY = paddleY - 1;
+    ballDirX = 0;  // Mulai lurus ke atas agar mudah dikontrol
+    ballDirY = -1;
 }
 
-void drawBoxBorder(int top, int left, int bottom, int right) {
-    attron(COLOR_PAIR(1) | A_BOLD);
-
-    // Sudut bingkai
-    mvaddch(top, left, ACS_ULCORNER);
-    mvaddch(top, right, ACS_URCORNER);
-    mvaddch(bottom, left, ACS_LLCORNER);
-    mvaddch(bottom, right, ACS_LRCORNER);
-
-    // Garis horizontal atas & bawah
-    mvhline(top, left + 1, ACS_HLINE, right - left - 1);
-    mvhline(bottom, left + 1, ACS_HLINE, right - left - 1);
-
-    // Garis vertikal kiri & kanan
-    mvvline(top + 1, left, ACS_VLINE, bottom - top - 1);
-    mvvline(top + 1, right, ACS_VLINE, bottom - top - 1);
-
-    attroff(COLOR_PAIR(1) | A_BOLD);
+void drawBall() {
+    attron(COLOR_PAIR(3) | A_BOLD);
+    mvaddch(ballY, ballX, 'O');
+    attroff(COLOR_PAIR(3) | A_BOLD);
 }
 
-void applyDifficulty(int level, bool resetLives) {
-    difficulty = level;
-    if (level == 1) {
-        difficultyName = "MUDAH ";
-        ballStepInterval = 6; // Bola bergerak lebih santai
-        paddleWidth = 10;     // Paddle lebih lebar
-        if (resetLives) lives = 5;
-    } else if (level == 2) {
-        difficultyName = "SEDANG";
-        ballStepInterval = 4; // Kecepatan standar
-        paddleWidth = 8;
-        if (resetLives) lives = 3;
-    } else if (level == 3) {
-        difficultyName = "SULIT ";
-        ballStepInterval = 2; // Bola bergerak cepat
-        paddleWidth = 6;      // Paddle lebih pendek
-        if (resetLives) lives = 2;
+void updateBall() {
+    ballX += ballDirX;
+    ballY += ballDirY;
+
+    // Pantulan dinding kiri & kanan
+    if (ballX <= 1) {
+        ballX = 1;
+        ballDirX = -ballDirX;
+    } else if (ballX >= WIDTH - 1) {
+        ballX = WIDTH - 1;
+        ballDirX = -ballDirX;
     }
 
-    // Pastikan paddle tidak keluar pagar kanan saat lebarnya berubah
-    if (paddleX + paddleWidth >= WIDTH) {
-        paddleX = WIDTH - paddleWidth;
-    }
-}
-
-void showDifficultyMenu() {
-    nodelay(stdscr, FALSE); // Tunggu input pemain di menu awal
-    erase();
-    drawBoxBorder(2, 4, 16, 46);
-
-    attron(A_BOLD);
-    mvprintw(4, 16, "=== BRICK BREAKER ===");
-    attroff(A_BOLD);
-
-    mvprintw(6, 8, "Pilih Tingkat Kesulitan:");
-    mvprintw(8, 10, "[1] MUDAH  - Paddle Lebar, Bola Santai");
-    mvprintw(9, 10, "[2] SEDANG - Seimbang (Default)");
-    mvprintw(10, 10, "[3] SULIT  - Paddle Pendek, Bola Cepat");
-    mvprintw(13, 8, "Tekan 1, 2, atau 3 untuk mulai...");
-    mvprintw(14, 8, "(Tekan Q untuk keluar)");
-    refresh();
-
-    while (true) {
-        int ch = getch();
-        if (ch == '1') {
-            applyDifficulty(1, true);
-            break;
-        } else if (ch == '2' || ch == '\n' || ch == '\r') {
-            applyDifficulty(2, true);
-            break;
-        } else if (ch == '3') {
-            applyDifficulty(3, true);
-            break;
-        } else if (ch == 'q' || ch == 'Q') {
-            isRunning = false;
-            break;
-        }
+    // Pantulan dinding atas
+    if (ballY <= 1) {
+        ballY = 1;
+        ballDirY = -ballDirY;
     }
 
-    nodelay(stdscr, TRUE); // Kembalikan ke mode real-time
-}
+    // Pantulan saat mengenai Paddle (3 zona: kiri, tengah lurus, kanan)
+    if (ballY == paddleY - 1 && ballX >= paddleX && ballX < paddleX + paddleWidth) {
+        ballDirY = -1;
+        int hitOffset = ballX - paddleX;
+        int sideZone = paddleWidth / 3;
 
-void drawArenaAndUI() {
-    drawBoxBorder(0, 0, HEIGHT, WIDTH);
-
-    // Gambar Paddle dengan penanda zona tengah ('-') agar mudah dibidik
-    int sideZone = paddleWidth / 3;
-    attron(COLOR_PAIR(2) | A_BOLD);
-    mvaddch(paddleY, paddleX, '[');
-    for (int i = 1; i < paddleWidth - 1; i++) {
-        if (i >= sideZone && i < paddleWidth - sideZone) {
-            mvaddch(paddleY, paddleX + i, '-'); // Zona pantul lurus
+        if (hitOffset < sideZone) {
+            ballDirX = -1; // Pantul serong kiri
+        } else if (hitOffset >= paddleWidth - sideZone) {
+            ballDirX = 1;  // Pantul serong kanan
         } else {
-            mvaddch(paddleY, paddleX + i, '='); // Zona pantul serong
+            ballDirX = 0;  // Pantul lurus ke atas
         }
     }
-    mvaddch(paddleY, paddleX + paddleWidth - 1, ']');
-    attroff(COLOR_PAIR(2) | A_BOLD);
 
-    // Tampilkan HUD informasi
-    mvprintw(HEIGHT + 1, 1, "SKOR: %-4d | NYAWA: %d | LEVEL: %s", score, lives, difficultyName.c_str());
-    mvprintw(HEIGHT + 2, 1, "[A/D / Panah] Gerak | [1/2/3] Level | [Q] Keluar");
-}
-
-void updatePaddle(int ch) {
-    if ((ch == KEY_LEFT || ch == 'a' || ch == 'A') && paddleX > 1) {
-        paddleX--;
-    } else if ((ch == KEY_RIGHT || ch == 'd' || ch == 'D') && paddleX + paddleWidth < WIDTH) {
-        paddleX++;
+    // Bola jatuh melewati batas bawah (nyawa berkurang)
+    if (ballY >= HEIGHT - 1) {
+        lives--;
+        if (lives > 0) {
+            resetBall();
+        } else {
+            isRunning = false;
+        }
     }
 }
-
-
